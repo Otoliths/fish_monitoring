@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fish Monitoring System</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #0a1628; color: #eee; font-family: 'Microsoft YaHei', 'PingFang SC', monospace; display: flex; flex-direction: column; height: 100vh; }
+  #toolbar { display: flex; align-items: center; gap: 16px; padding: 8px 16px; background: rgba(16,40,72,0.9); border-bottom: 1px solid rgba(0,150,255,0.3); }
+  #toolbar h1 { font-size: 16px; margin-right: auto; color: #00d4ff; }
+  .stat { font-size: 13px; color: #00ff88; }
+  .stat.warn { color: #ff0; }
+  .stat.error { color: #f00; }
+  #container { flex: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; position: relative; background: #050d1a; }
+  canvas { max-width: 100%; max-height: 100%; object-fit: contain; }
+  #status { position: absolute; top: 12px; right: 12px; padding: 4px 8px; border-radius: 4px; font-size: 12px; }
+  #status.connected { background: #0a0; }
+  #status.disconnected { background: #a00; }
+  #detections { background: rgba(16,40,72,0.9); border-top: 1px solid rgba(0,150,255,0.3); padding: 8px 16px; max-height: 120px; overflow-y: auto; font-size: 12px; }
+  #detections .row { display: flex; gap: 12px; padding: 2px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; }
+</style>
+</head>
+<body>
+
+<div id="toolbar">
+  <h1>Fish Monitoring</h1>
+  <span id="fps" class="stat">FPS: --</span>
+  <span id="conn-status" class="stat warn">Connecting...</span>
+  <span id="det-count" class="stat">Detections: 0</span>
+</div>
+
+<div id="container">
+  <canvas id="canvas"></canvas>
+  <div id="status" class="disconnected">DISCONNECTED</div>
+</div>
+
+<div id="detections"></div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const statusEl = document.getElementById('status');
+const fpsEl = document.getElementById('fps');
+const connEl = document.getElementById('conn-status');
+const detCountEl = document.getElementById('det-count');
+const detDiv = document.getElementById('detections');
+
+let ws = null;
+let frameCount = 0;
+let lastFpsTime = Date.now();
+let reconnectTimer = null;
+
+function connectWS() {
+  if (ws) ws.close();
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const url = proto + '//' + location.host + '/ws/stream';
+  ws = new WebSocket(url);
+  ws.binaryType = 'arraybuffer';
+
+  ws.onopen = () => {
+    statusEl.textContent = 'LIVE';
+    statusEl.className = 'connected';
+    connEl.textContent = 'WS Connected';
+    connEl.className = 'stat';
+  };
+
+  ws.onmessage = (e) => {
+    if (typeof e.data === 'string') return;
+    try {
+      const buf = new Uint8Array(e.data);
+
+      // Read 4-byte JSON header length (uint32 LE)
+      const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+      const jsonLen = view.getUint32(0, true);
+
+      // Parse JSON header
+      const jsonBytes = buf.slice(4, 4 + jsonLen);
+      const header = JSON.parse(new TextDecoder().decode(jsonBytes));
+
+      // Extract JPEG frame (remaining bytes after header)
+      const jpegBytes = buf.slice(4 + jsonLen);
+
+      // Update stats from header metadata
+      fpsEl.textContent = 'FPS: ' + (header.fps || 0);
+      if (header.detections && header.detections.length > 0) {
+        detCountEl.textContent = 'Detections: ' + header.detections.length;
+        updateDetectionList(header.detections);
+      }
+
+      // Render JPEG to canvas
+      const blob = new Blob([jpegBytes], {type: 'image/jpeg'});
+      const url = URL.createObjectURL(blob);
+      const img = new Image();
+      img.onload = () => {
+        canvas.width = img.width;
+        canvas.height = img.height;
+        ctx.drawImage(img, 0, 0);
+        URL.revokeObjectURL(url);
+      };
+      img.src = url;
+
+      frameCount++;
+    } catch(err) {
+      console.error('Frame parse error:', err);
+    }
+  };
+
+  ws.onclose = () => {
+    statusEl.textContent = 'DISCONNECTED';
+    statusEl.className = 'disconnected';
+    connEl.textContent = 'WS Disconnected';
+    connEl.className = 'stat error';
+    scheduleReconnect();
+  };
+
+  ws.onerror = () => {
+    ws.close();
+  };
+}
+
+function updateDetectionList(detections) {
+  detDiv.innerHTML = detections.slice(-10).reverse().map(d =>
+    '<div class="row">' +
+    '<span>' + (d.track_id ? '#' + d.track_id + ' ' : '') + '</span>' +
+    '<span><span class="dot" style="background:#' + colorForId(d.class_id || 0) + '"></span>' +
+    (d.species || d.class_name || 'fish') + '</span>' +
+    '<span>' + Math.round((d.confidence || d.score || 0) * 100) + '%</span>' +
+    (d.length_cm ? '<span>' + d.length_cm + 'cm</span>' : '') +
+    '</div>'
+  ).join('');
+}
+
+function scheduleReconnect() {
+  if (reconnectTimer) return;
+  reconnectTimer = setInterval(() => {
+    connectWS();
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      clearInterval(reconnectTimer);
+      reconnectTimer = null;
+    }
+  }, 3000);
+}
+
+setInterval(() => { if (ws && ws.readyState === WebSocket.OPEN) ws.send('ping'); }, 30000);
+
+function colorForId(id) { const cs = ['f00','0f0','00f','ff0','f0f','0ff','f80','80f','0f8','8f0']; return cs[id % cs.length]; }
+
+connectWS();
+</script>
+</body>
+</html>

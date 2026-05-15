@@ -1,0 +1,22 @@
+[
+  {
+    "id": "ds-0001",
+    "name": "RTSP Camera",
+    "type": "camera",
+    "protocol": "rtsp",
+    "ip": "<camera-ip>",
+    "port": 554,
+    "username": "<username>",
+    "password": "<password>",
+    "streamUrl": "rtsp://<username>:<password>@<ip>:554/h264/ch1/main/av_stream",
+    "codec": "h264",
+    "mainStream": "h264/ch1/main/av_stream",
+    "algorithmId": "<algorithm-id>",
+    "algorithmName": "<algorithm-name>",
+    "enabled": false,
+    "inferenceParams": {
+      "confidence": 0.7,
+      "iou": 0.45
+    }
+  }
+]

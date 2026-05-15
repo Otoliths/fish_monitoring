@@ -1,0 +1,40 @@
+# Sensitive config with credentials
+config.yaml
+
+# Runtime data (databases, data source configs with passwords)
+data/
+
+# Model weights (too large for GitHub)
+weight/
+
+# Large media files
+demo.mp4
+*.png
+*.jpg
+*.jpeg
+
+# Frontend build artifacts
+fish-monitoring-web/node_modules/
+fish-monitoring-web/dist/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Logs
+logs/
+
+# Claude Code internals
+.claude/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+
+# Stray files
+新建 文本文档.txt

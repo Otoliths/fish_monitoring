@@ -1,0 +1,50 @@
+camera:
+  stream_url: rtsp://<username>:<password>@<ip>:554/h264/ch1/main/av_stream
+  width: 1920
+  height: 1080
+  fps: 30
+  reconnect_initial_delay: 1.0
+  reconnect_max_delay: 30.0
+  max_consecutive_failures: 30
+model:
+  engine_path: weight/best_fp16.engine
+  input_width: 640
+  input_height: 640
+  confidence_threshold: 0.95
+  nms_iou_threshold: 0.45
+  pixel_per_cm: 20.0
+  track_high_thresh: 0.5
+  track_low_thresh: 0.1
+  track_max_time_lost: 30
+  species_names:
+  - 鲫
+  - 鲤
+  - 鲇
+  - 泥鳅
+  - 高原鳅
+  - 麦穗鱼
+  - 中华青鳉
+  - 小黄黝鱼
+  - 拉萨裸裂尻鱼
+  - 波氏吻虾虎鱼
+inference:
+  fp16: true
+  max_batch_size: 1
+web:
+  host: 0.0.0.0
+  port: 8000
+  jpeg_quality: 85
+  max_websocket_connections: 10
+storage:
+  enabled: false
+  save_detection_screenshots: true
+  screenshot_dir: data/screenshots
+  recording_enabled: false
+  recording_dir: data/recordings
+  max_storage_gb: 10
+  retention_days: 30
+logging:
+  level: INFO
+  file: logs/fish_monitor.log
+  max_file_size_mb: 50
+  backup_count: 5
